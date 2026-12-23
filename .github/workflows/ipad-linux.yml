@@ -5,14 +5,14 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ipad-receiver
     steps:
       - uses: actions/checkout@v4
       - name: Install LLVM
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang-18 lld-18 llvm-18 >/dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang-18 llvm-18 llvm-18-dev cmake libssl-dev uuid-dev >/dev/null
       - name: Fetch the iOS 9.3 SDK
         run: |
           mkdir -p .toolchain/sdks && cd .toolchain/sdks
@@ -29,8 +29,27 @@ jobs:
             o=build/objects/$(basename "${s%.*}").o; f=-fblocks; [[ $s == *.m ]] && f="$f -fobjc-arc"
             clang-18 -target armv7-apple-ios9.0 -marm -isysroot "$SDK" $f -Os -Wall -Wextra -Wno-unused-parameter -c "$s" -o "$o"
           done
+      # Apple's own ld64, ported to Linux: lld cannot link armv7.
+      - name: Build ld64
+        working-directory: ${{ runner.temp }}
+        run: |
+          export CC=clang-18 CXX=clang++-18
+          git clone -q --depth 1 https://github.com/tpoechtrager/apple-libtapi.git
+          git clone -q --depth 1 https://github.com/tpoechtrager/cctools-port.git
+          (cd apple-libtapi && git log -1 --format=%H && INSTALLPREFIX=$HOME/ld ./build.sh >tapi.log 2>&1 || { tail -40 tapi.log; exit 1; }; INSTALLPREFIX=$HOME/ld ./install.sh >/dev/null)
+          cd cctools-port/cctools && git log -1 --format=%H
+          { ./configure --prefix=$HOME/ld --with-libtapi=$HOME/ld --target=arm-apple-darwin11 && make -j4 && make install; } >b.log 2>&1 || { tail -40 b.log; exit 1; }
+          ls $HOME/ld/bin
       - name: Link
         run: |
           SDK=$PWD/.toolchain/prepared/iPhoneOS9.3.sdk
-          ld64.lld-18 -arch armv7 -platform_version ios 9.0 9.3 -syslibroot "$SDK" -framework UIKit -framework Foundation -framework CoreGraphics -framework AVFoundation -framework CoreMedia -framework QuartzCore -lSystem -lobjc build/objects/*.o -o build/LegacyDisplay.app/LegacyDisplay
+          $HOME/ld/bin/arm-apple-darwin11-ld -arch armv7 -iphoneos_version_min 9.0 -syslibroot "$SDK" -framework UIKit -framework Foundation -framework CoreGraphics -framework AVFoundation -framework CoreMedia -framework QuartzCore -lSystem -lobjc build/objects/*.o -o build/LegacyDisplay.app/LegacyDisplay
+          cp app/Info.plist build/LegacyDisplay.app/ && printf 'APPL????' > build/LegacyDisplay.app/PkgInfo
           file build/LegacyDisplay.app/LegacyDisplay
+          $HOME/ld/bin/arm-apple-darwin11-otool -l build/LegacyDisplay.app/LegacyDisplay | grep -A4 VERSION_MIN
+          $HOME/ld/bin/arm-apple-darwin11-otool -L build/LegacyDisplay.app/LegacyDisplay
+          mkdir Payload && cp -R build/LegacyDisplay.app Payload/ && zip -qry LegacyDisplay-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LegacyDisplay-iPad
+          path: ipad-receiver/LegacyDisplay-unsigned.ipa
