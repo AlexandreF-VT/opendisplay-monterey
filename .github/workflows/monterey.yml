@@ -1,0 +1,38 @@
+name: Mac sender for macOS 12
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: ./generate.sh
+      - name: Build for Intel
+        run: >
+          xcodebuild build -project OpenSidecar.xcodeproj -scheme OpenSidecarMac
+          -configuration Release -derivedDataPath build -destination 'generic/platform=macOS'
+          ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- ENABLE_HARDENED_RUNTIME=NO
+      # A requirement on the bundle ID instead of the binary's hash, so macOS
+      # keeps the Screen Recording permission when a new build is installed.
+      - name: Sign and package
+        run: |
+          APP="build/Build/Products/Release/OpenDisplay Monterey.app"
+          codesign --force --sign - \
+            --requirements '=designated => identifier "local.opendisplay.monterey"' \
+            --entitlements Mac/OpenSidecarMac.entitlements "$APP"
+          codesign --verify --deep --strict "$APP"
+          lipo -archs "$APP/Contents/MacOS/OpenDisplay Monterey"
+          plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist"
+          ditto -c -k --keepParent "$APP" OpenDisplay-Monterey.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenDisplay-Monterey
+          path: OpenDisplay-Monterey.zip
+      - name: Test
+        run: >
+          xcodebuild test -project OpenSidecar.xcodeproj -scheme OpenSidecarMac
+          -destination 'platform=macOS' -derivedDataPath build
+          CODE_SIGN_IDENTITY=- ENABLE_HARDENED_RUNTIME=NO

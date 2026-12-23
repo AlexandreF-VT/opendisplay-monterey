@@ -1,3 +1,18 @@
+# OpenDisplay for macOS 12 (personal build)
+
+This is a modified copy of [peetzweg/opendisplay](https://github.com/peetzweg/opendisplay)
+1.37.1, changed in December 2026 so the Mac sender runs on macOS 12.3 and later.
+GPL-3.0, like the original (see `LICENSE`). Not an official build.
+
+- `Mac/MontereyCompat.swift` replaces the macOS 13 types the sender uses.
+- `Mac/StatusItemController.swift` replaces the macOS 13 menu bar scene.
+- The quality preset defaults to Balanced (60 fps on an iPad mini 4).
+- No automatic updates: the upstream feed only offers builds for macOS 14 and later.
+
+`.github/workflows/monterey.yml` builds the Intel app; download it from the run's artifacts.
+
+---
+
 <div align="center">
 
 <img src="public/logo.png" width="128" alt="OpenDisplay app icon" />

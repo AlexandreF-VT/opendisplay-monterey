@@ -20,37 +20,21 @@ enum AppPresentation: String, CaseIterable {
 @main
 struct OpenSidecarMacApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var controller = SenderController.shared
 
+    // MenuBarExtra needs macOS 13, so StatusItemController owns the menu bar
+    // icon. SwiftUI still wants a scene; an empty Settings opens no window.
     var body: some Scene {
-        MenuBarExtra(isInserted: Binding(
-            get: { controller.presentation == .menuBar },
-            set: { _ in }
-        )) {
-            ContentView(controller: controller, updater: appDelegate.updater)
-        } label: {
-            // OpenDisplay's own mark, the two devices of the app icon,
-            // filled while a session runs. Template images: the menu bar
-            // tints them.
-            Image(controller.running ? "OpenDisplaySymbolFilled" : "OpenDisplaySymbol")
-        }
-        .menuBarExtraStyle(.window)
+        Settings { EmptyView() }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    // Sparkle's standard updater. `startingUpdater: true` boots the updater
-    // immediately so scheduled background checks (SUEnableAutomaticChecks)
-    // run; the menu item drives manual "Check for Updates…". Held for the
-    // app's lifetime here so every window (menu bar + control window) shares
-    // one updater instance.
-    let updater = SPUStandardUpdaterController(
-        startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    // No Sparkle updater: the upstream feed only offers builds for macOS 14+,
+    // which would replace this one with an app that cannot start here.
+    private var statusItem: StatusItemController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Hand the updater to the control window, which is built outside the
-        // SwiftUI App scene (NSHostingView), so it can offer the same button.
-        MainWindow.updater = updater
+        statusItem = StatusItemController(controller: SenderController.shared)
         let presentation = SenderController.shared.presentation
         NSApp.setActivationPolicy(presentation == .dock ? .regular : .accessory)
         if presentation != .menuBar {
@@ -225,7 +209,9 @@ final class SenderController: ObservableObject {
     @Published var port = UserDefaults.standard.string(forKey: "port") ?? "9000"
     // `-mode mirror` / `-mode extend` launch argument also works.
     @Published var mode = CaptureMode(rawValue: UserDefaults.standard.string(forKey: "mode") ?? "") ?? .extend
-    @Published var quality = StreamQuality(rawValue: UserDefaults.standard.string(forKey: "quality") ?? "") ?? .best {
+    // Balanced, not upstream's Best: the old iPads this build is for decode
+    // their full panel at about 42 fps, and Balanced at 60.
+    @Published var quality = StreamQuality(rawValue: UserDefaults.standard.string(forKey: "quality") ?? "") ?? .balanced {
         didSet { UserDefaults.standard.set(quality.rawValue, forKey: "quality") }
     }
 
@@ -1054,6 +1040,7 @@ struct ContentView: View {
             Divider()
 
             // Settings
+            ScrollView {
             Form {
                 Section("Devices") {
                     if controller.deviceEntries.isEmpty {
@@ -1096,7 +1083,7 @@ struct ContentView: View {
                     Text("Mirror").tag(CaptureMode.mirror)
                 }
                 .pickerStyle(.segmented)
-                .onChange(of: controller.mode) { controller.restartAll() }
+                .onChange(of: controller.mode) { _ in controller.restartAll() }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Picker("Quality", selection: $controller.quality) {
@@ -1104,7 +1091,7 @@ struct ContentView: View {
                             Text(q.label).tag(q)
                         }
                     }
-                    .onChange(of: controller.quality) { controller.restartAll() }
+                    .onChange(of: controller.quality) { _ in controller.restartAll() }
                     Text(controller.quality.explanation)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1123,9 +1110,11 @@ struct ContentView: View {
                     }
                 }
 
-                LabeledContent("Display layout") {
+                HStack {
+                    Text("Display layout")
+                    Spacer()
                     Button("Arrange Displays…") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.displays") {
                             NSWorkspace.shared.open(url)
                         }
                     }
@@ -1162,10 +1151,10 @@ struct ContentView: View {
                     )
                 }
             }
-            .formStyle(.grouped)
-            // Scrollable + fixed panel height: MenuBarExtra windows mis-measure
-            // grouped Forms (clipping on small displays), so size explicitly
-            // and let the form scroll when it doesn't fit.
+            .padding(16)
+            }
+            // The grouped, self-scrolling Form style needs macOS 13; the panel
+            // has a fixed height, so scroll around the plain one.
 
             Divider()
 

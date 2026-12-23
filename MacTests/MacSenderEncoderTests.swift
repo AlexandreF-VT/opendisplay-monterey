@@ -17,7 +17,7 @@ import XCTest
 ///
 /// The sender logs through `Log`; the tests capture those lines, which also
 /// keeps them out of the log file on the machine that runs the tests.
-@available(macOS 14.0, *)
+@available(macOS 12.3, *)
 final class MacSenderEncoderTests: XCTestCase {
     private var sender: MacSender!
     private let logged = LoggedLines()

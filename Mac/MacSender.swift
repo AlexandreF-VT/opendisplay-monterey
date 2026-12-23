@@ -31,7 +31,7 @@ enum SenderTransport {
     case accessory(serial: String)         // Android over USB in accessory mode (AOA)
 }
 
-@available(macOS 14.0, *)
+@available(macOS 12.3, *)
 final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
 
     // Status surfaced to the UI (updated on main thread).
@@ -1007,7 +1007,7 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
                 queue.async { continuation.resume(returning: self.selectionSettlesAt) }
             }
             guard settlesAt > .now else { return }
-            do { try await Task.sleep(until: settlesAt, clock: .continuous) } catch { return }
+            do { try await Task.sleep(for: settlesAt - .now) } catch { return }
         }
     }
 
@@ -2833,7 +2833,9 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
     /// display's picture for a sustained stretch (#391).
     private func capturingAnotherDisplay(_ sampleBuffer: CMSampleBuffer) -> Bool {
         let displayID = captureDisplayID
-        guard mode == .extend, displayID != 0,
+        // macOS 12 frames do not carry their screen rect: nothing to check.
+        guard #available(macOS 13.1, *),
+              mode == .extend, displayID != 0,
               wrongDisplayReattaches < maxWrongDisplayReattaches,
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
                 as? [[SCStreamFrameInfo: Any]],
@@ -3250,7 +3252,7 @@ final class MacSender: NSObject, SCStreamOutput, SCStreamDelegate {
 // receiver, a display or a capture. Each seam only forwards to the private
 // member it names. Those marked "on `queue`" must be called inside
 // `onQueueForTesting`, like the capture callback and the timers call them.
-@available(macOS 14.0, *)
+@available(macOS 12.3, *)
 extension MacSender {
     func onQueueForTesting<T>(_ body: () throws -> T) rethrows -> T {
         try queue.sync(execute: body)

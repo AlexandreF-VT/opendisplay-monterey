@@ -43,7 +43,7 @@ targets:
   OpenSidecarMac:
     type: application
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "12.3"
     sources:
       - Mac
       - Shared
@@ -71,12 +71,12 @@ targets:
         # verifies update signatures against this public key before installing.
         SUPublicEDKey: rYxlIePmwzi2bRo/qIsuY2TqTnQ34li2gQhJpGBiumw=
         # Check for updates automatically in the background on a schedule.
-        SUEnableAutomaticChecks: true
+        SUEnableAutomaticChecks: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.peetzweg.opensidecar.mac
-        PRODUCT_NAME: OpenDisplay
-        BUNDLE_DISPLAY_NAME: OpenDisplay
+        PRODUCT_BUNDLE_IDENTIFIER: local.opendisplay.monterey
+        PRODUCT_NAME: OpenDisplay Monterey
+        BUNDLE_DISPLAY_NAME: OpenDisplay Monterey
         SWIFT_OBJC_BRIDGING_HEADER: Mac/OpenSidecarMac-Bridging-Header.h
         ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_ENTITLEMENTS: Mac/OpenSidecarMac.entitlements
@@ -150,7 +150,7 @@ targets:
   OpenSidecarMacTests:
     type: bundle.unit-test
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "12.3"
     sources:
       - MacTests
       - Mac/DisplayArrangement.swift
@@ -166,6 +166,7 @@ targets:
       - Mac/LogPolicies.swift
       - Mac/VideoEncoder.swift
       - Mac/MacSender.swift
+      - Mac/MontereyCompat.swift
       - Mac/VirtualDisplay.swift
       - Mac/InputInjector.swift
       - Mac/Usbmux.swift
