@@ -1,0 +1,36 @@
+name: iPad receiver on Linux
+on:
+  push:
+    branches: [diag-runners]
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ipad-receiver
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang-18 lld-18 llvm-18 >/dev/null
+      - name: Fetch the iOS 9.3 SDK
+        run: |
+          mkdir -p .toolchain/sdks && cd .toolchain/sdks
+          git init -q
+          git remote add origin https://github.com/theos/sdks.git
+          git sparse-checkout set --cone iPhoneOS9.3.sdk
+          git fetch -q --depth 1 --filter=blob:none origin 0222fd5413cf4b9af096f37b4621afa2688572f7
+          git checkout -q --detach FETCH_HEAD
+      - run: python3 -m venv .toolchain/venv && .toolchain/venv/bin/pip install -q -r requirements-tooling.txt && .toolchain/venv/bin/python scripts/prepare-sdk.py
+      - name: Compile
+        run: |
+          SDK=$PWD/.toolchain/prepared/iPhoneOS9.3.sdk; mkdir -p build/objects build/LegacyDisplay.app
+          for s in app/*.m app/*.c; do
+            o=build/objects/$(basename "${s%.*}").o; f=-fblocks; [[ $s == *.m ]] && f="$f -fobjc-arc"
+            clang-18 -target armv7-apple-ios9.0 -marm -isysroot "$SDK" $f -Os -Wall -Wextra -Wno-unused-parameter -c "$s" -o "$o"
+          done
+      - name: Link
+        run: |
+          SDK=$PWD/.toolchain/prepared/iPhoneOS9.3.sdk
+          ld64.lld-18 -arch armv7 -platform_version ios 9.0 9.3 -syslibroot "$SDK" -framework UIKit -framework Foundation -framework CoreGraphics -framework AVFoundation -framework CoreMedia -framework QuartzCore -lSystem -lobjc build/objects/*.o -o build/LegacyDisplay.app/LegacyDisplay
+          file build/LegacyDisplay.app/LegacyDisplay
