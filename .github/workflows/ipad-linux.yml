@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install LLVM
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang-18 llvm-18 llvm-18-dev cmake libssl-dev uuid-dev >/dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang-18 llvm-18 llvm-18-dev cmake libssl-dev uuid-dev libdispatch-dev libblocksruntime-dev >/dev/null
       - name: Fetch the iOS 9.3 SDK
         run: |
           mkdir -p .toolchain/sdks && cd .toolchain/sdks
