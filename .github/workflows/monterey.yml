@@ -1,6 +1,7 @@
 name: Mac sender for macOS 12
 on:
   push:
+    paths-ignore: ['ipad-receiver/**', '.github/workflows/ipad.yml']
   workflow_dispatch:
 jobs:
   build:
