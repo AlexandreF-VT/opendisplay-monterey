@@ -5,12 +5,9 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    # GitHub is short of Macs: ask two pools, one successful build is enough.
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, macos-26-intel]
-    runs-on: ${{ matrix.os }}
+    # The arm64 pool rarely has a Mac free; the Intel one does, and it matches
+    # the target Mac.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +32,7 @@ jobs:
           ditto -c -k --keepParent "$APP" OpenDisplay-Monterey.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenDisplay-Monterey-${{ matrix.os }}
+          name: OpenDisplay-Monterey
           path: OpenDisplay-Monterey.zip
       - name: Test
         run: >

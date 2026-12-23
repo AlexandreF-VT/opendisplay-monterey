@@ -9,6 +9,10 @@ import os
 struct Duration: Comparable, Sendable {
     let nanoseconds: Int64
 
+    var components: (seconds: Int64, attoseconds: Int64) {
+        (nanoseconds / 1_000_000_000, nanoseconds % 1_000_000_000 * 1_000_000_000)
+    }
+
     static func seconds(_ value: Int) -> Duration { Duration(nanoseconds: Int64(value) * 1_000_000_000) }
     static func milliseconds(_ value: Int) -> Duration { Duration(nanoseconds: Int64(value) * 1_000_000) }
 
