@@ -2,6 +2,7 @@
 """Validate the actual executable's iOS 9 / armv7 ABI, not its filename."""
 from pathlib import Path
 import plistlib
+import shutil
 import struct
 import subprocess
 
@@ -28,5 +29,6 @@ for _ in range(commands):
         minimum_found = True
     offset += size
 assert minimum_found, 'Missing LC_VERSION_MIN_IPHONEOS'
-subprocess.run(['plutil', '-lint', str(app / 'Info.plist')], check=True)
+if shutil.which('plutil'):  # macOS only
+    subprocess.run(['plutil', '-lint', str(app / 'Info.plist')], check=True)
 print('PASS: armv7 executable, iOS 9.0 minimum, iOS 9.3 SDK, iPad metadata, legacy Mach-O commands')

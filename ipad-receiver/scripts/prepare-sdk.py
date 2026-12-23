@@ -44,7 +44,8 @@ for path in output.rglob('*.tbd'):
                     name for name in entry['re-exports']
                     if name != '/usr/lib/system/liblaunch.dylib'
                 ]
-        if path.name == 'libSystem.tbd':
+        # libSystem.tbd is a symlink to this file, and symlinks are skipped above.
+        if path.name == 'libSystem.B.tbd':
             document.setdefault('exports', []).append({
                 'archs': ['armv7'], 'symbols': ['_memcpy', '_memchr'],
             })

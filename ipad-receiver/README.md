@@ -1,6 +1,6 @@
 > Copied in December 2026 from [sheneyan/opendisplay-ipad2](https://github.com/sheneyan/opendisplay-ipad2)
-> (MIT, see `LICENSE`). One change: `UIFileSharingEnabled`, so files can be copied to
-> the iPad over USB from the Finder. `.github/workflows/ipad.yml` builds an unsigned
+> (MIT, see `LICENSE`). Changes: `UIFileSharingEnabled`, so files can be copied to
+> the iPad over USB from the Finder, and small fixes to `scripts/` for building on Linux. `.github/workflows/ipad.yml` builds an unsigned
 > armv7 package that still has to be signed for your own iPad.
 
 # OpenDisplay iPad 2 Receiver

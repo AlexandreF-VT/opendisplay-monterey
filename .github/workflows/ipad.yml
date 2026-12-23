@@ -5,14 +5,15 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: macos-15-intel
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: ipad-receiver
     steps:
       - uses: actions/checkout@v4
-      # Link stubs only; the SDK is downloaded for the build and not published.
+      - name: Install LLVM
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang-18 llvm-18 llvm-18-dev cmake libssl-dev uuid-dev ninja-build >/dev/null
       - name: Fetch the iOS 9.3 SDK
         run: |
           mkdir -p .toolchain/sdks && cd .toolchain/sdks
@@ -21,19 +22,52 @@ jobs:
           git sparse-checkout set --cone iPhoneOS9.3.sdk
           git fetch -q --depth 1 --filter=blob:none origin 0222fd5413cf4b9af096f37b4621afa2688572f7
           git checkout -q --detach FETCH_HEAD
-      - name: Prepare the SDK
+      - run: python3 -m venv .toolchain/venv && .toolchain/venv/bin/pip install -q -r requirements-tooling.txt && .toolchain/venv/bin/python scripts/prepare-sdk.py
+      - name: Compile
         run: |
-          python3 -m venv .toolchain/venv
-          .toolchain/venv/bin/pip install -q -r requirements-tooling.txt
-          .toolchain/venv/bin/python scripts/prepare-sdk.py
-      - run: bash scripts/build.sh
+          SDK=$PWD/.toolchain/prepared/iPhoneOS9.3.sdk; mkdir -p build/objects build/LegacyDisplay.app
+          for s in app/*.m app/*.c; do
+            o=build/objects/$(basename "${s%.*}").o; f=-fblocks; [[ $s == *.m ]] && f="$f -fobjc-arc"
+            clang-18 -target armv7-apple-ios9.0 -marm -isysroot "$SDK" $f -Os -Wall -Wextra -Wno-unused-parameter -c "$s" -o "$o"
+          done
+      # Apple's own ld64, ported to Linux: lld cannot link armv7.
+      - uses: actions/cache/restore@v4
+        id: ld
+        with:
+          path: ~/ld
+          key: ld64-ubuntu-24.04-v1
+      - name: Build ld64
+        if: steps.ld.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          export CC=clang-18 CXX=clang++-18
+          git clone -q --depth 1 https://github.com/tpoechtrager/apple-libtapi.git
+          git clone -q --depth 1 https://github.com/tpoechtrager/cctools-port.git
+          git clone -q --depth 1 https://github.com/tpoechtrager/apple-libdispatch.git
+          (cd apple-libdispatch && git log -1 --format=%H && cmake -G Ninja -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/ld -DBUILD_TESTING=OFF -DENABLE_TESTING=OFF >d.log 2>&1 && ninja -C b install >>d.log 2>&1 || { tail -40 d.log; exit 1; })
+          (cd apple-libtapi && git log -1 --format=%H && INSTALLPREFIX=$HOME/ld ./build.sh >tapi.log 2>&1 || { tail -40 tapi.log; exit 1; }; INSTALLPREFIX=$HOME/ld ./install.sh >/dev/null)
+          cd cctools-port/cctools && git log -1 --format=%H
+          { ./configure --prefix=$HOME/ld --with-libtapi=$HOME/ld --with-libdispatch=$HOME/ld --with-libblocksruntime=$HOME/ld --target=arm-apple-darwin11 && make -j4 && make install; } >b.log 2>&1 || { tail -40 b.log; exit 1; }
+      - uses: actions/cache/save@v4
+        if: steps.ld.outputs.cache-hit != 'true'
+        with:
+          path: ~/ld
+          key: ld64-ubuntu-24.04-v1
+      - name: Link
+        run: |
+          SDK=$PWD/.toolchain/prepared/iPhoneOS9.3.sdk
+          $HOME/ld/bin/arm-apple-darwin11-ld -arch armv7 -iphoneos_version_min 9.0 -syslibroot "$SDK" -framework UIKit -framework Foundation -framework CoreGraphics -framework AVFoundation -framework CoreMedia -framework QuartzCore -lSystem -lobjc build/objects/*.o -o build/LegacyDisplay.app/LegacyDisplay
+          cp app/Info.plist build/LegacyDisplay.app/ && printf 'APPL????' > build/LegacyDisplay.app/PkgInfo
+          file build/LegacyDisplay.app/LegacyDisplay
+          $HOME/ld/bin/arm-apple-darwin11-otool -l build/LegacyDisplay.app/LegacyDisplay | grep -A4 VERSION_MIN
+          $HOME/ld/bin/arm-apple-darwin11-otool -L build/LegacyDisplay.app/LegacyDisplay
+          mkdir Payload && cp -R build/LegacyDisplay.app Payload/ && zip -qry LegacyDisplay-unsigned.ipa Payload
       - run: python3 scripts/check-app.py
-      - name: Package without a signature
+      - name: Test the wire framing
         run: |
-          mkdir Payload && cp -R build/LegacyDisplay.app Payload/
-          zip -qry LegacyDisplay-unsigned.ipa Payload
+          clang-18 -Wall -Wextra -Werror -fsanitize=address,undefined -Iapp tests/protocol_tests.c app/ODProtocol.c -o build/protocol_tests
+          build/protocol_tests
       - uses: actions/upload-artifact@v4
         with:
           name: LegacyDisplay-iPad
           path: ipad-receiver/LegacyDisplay-unsigned.ipa
-      - run: bash scripts/test.sh
