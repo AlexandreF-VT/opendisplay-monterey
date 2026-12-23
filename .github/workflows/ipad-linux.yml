@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install LLVM
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang-18 llvm-18 llvm-18-dev cmake libssl-dev uuid-dev libdispatch-dev libblocksruntime-dev >/dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang-18 llvm-18 llvm-18-dev cmake libssl-dev uuid-dev ninja-build >/dev/null
       - name: Fetch the iOS 9.3 SDK
         run: |
           mkdir -p .toolchain/sdks && cd .toolchain/sdks
@@ -36,9 +36,11 @@ jobs:
           export CC=clang-18 CXX=clang++-18
           git clone -q --depth 1 https://github.com/tpoechtrager/apple-libtapi.git
           git clone -q --depth 1 https://github.com/tpoechtrager/cctools-port.git
+          git clone -q --depth 1 https://github.com/tpoechtrager/apple-libdispatch.git
+          (cd apple-libdispatch && git log -1 --format=%H && cmake -G Ninja -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/ld -DBUILD_TESTING=OFF -DENABLE_TESTING=OFF >d.log 2>&1 && ninja -C b install >>d.log 2>&1 || { tail -40 d.log; exit 1; })
           (cd apple-libtapi && git log -1 --format=%H && INSTALLPREFIX=$HOME/ld ./build.sh >tapi.log 2>&1 || { tail -40 tapi.log; exit 1; }; INSTALLPREFIX=$HOME/ld ./install.sh >/dev/null)
           cd cctools-port/cctools && git log -1 --format=%H
-          { ./configure --prefix=$HOME/ld --with-libtapi=$HOME/ld --target=arm-apple-darwin11 && make -j4 && make install; } >b.log 2>&1 || { tail -40 b.log; exit 1; }
+          { ./configure --prefix=$HOME/ld --with-libtapi=$HOME/ld --with-libdispatch=$HOME/ld --with-libblocksruntime=$HOME/ld --target=arm-apple-darwin11 && make -j4 && make install; } >b.log 2>&1 || { tail -40 b.log; exit 1; }
           ls $HOME/ld/bin
       - name: Link
         run: |
